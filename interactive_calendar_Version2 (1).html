@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Calendar</title>
+  <style>
+    :root{
+      --bg: #0b0c10;
+      --panel: #11131a;
+      --muted: #a2a8b5;
+      --text: #e6e8ee;
+      --accent: #4f8cff;
+      --accent-2: #22c55e;
+      --ring: rgba(79,140,255,.4);
+      --today: #ffd166;
+      --danger: #ef4444;
+      --shadow: 0 8px 30px rgba(0,0,0,.35);
+      --radius: 16px;
+    }
+
+    @media (prefers-color-scheme: light){
+      :root{
+        --bg: #f6f7fb; --panel:#ffffff; --muted:#667085; --text:#0b1220; --ring: rgba(79,140,255,.35);
+        --shadow: 0 10px 24px rgba(23,30,45,.08);
+      }
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;}
+
+    .app{max-width:1100px;margin:40px auto;padding:20px}
+
+    .wrap{display:grid;grid-template-columns:1.2fr .8fr;gap:20px}
+    @media (max-width: 900px){.wrap{grid-template-columns:1fr}}
+
+    .panel{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);}
+
+    /* Toolbar */
+    .toolbar{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
+    .btn{appearance:none;border:1px solid rgba(0,0,0,0);background:transparent;color:var(--text);padding:10px 12px;border-radius:12px;cursor:pointer;font-weight:600}
+    .btn:hover{background:rgba(255,255,255,.06)}
+    .btn:focus{outline:none;box-shadow:0 0 0 3px var(--ring)}
+    .btn--icon{padding:8px}
+    .toolbar-title{display:flex;gap:10px;align-items:center;font-weight:800;font-size:1.1rem}
+    .month-label{letter-spacing:.3px}
+
+    /* Calendar grid */
+    .calendar{padding:10px}
+    .dow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:8px 6px;color:var(--muted);font-weight:700;font-size:.8rem;}
+    .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:6px}
+    .day{position:relative;display:flex;align-items:flex-start;justify-content:flex-start;min-height:94px;background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01));border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:8px;cursor:pointer;text-align:left}
+    .day.other{opacity:.45}
+    .day:focus{outline:none;box-shadow:0 0 0 3px var(--ring)}
+    .day-number{font-weight:800;font-size:.95rem}
+    .today .day-number{background:var(--today);color:#222;border-radius:10px;padding:2px 6px}
+    .selected{border-color:var(--accent)}
+    .selected .day-number{box-shadow:0 0 0 2px var(--accent);border-radius:10px}
+    .has-note::after{content:"";position:absolute;right:8px;bottom:8px;width:8px;height:8px;border-radius:50%;background:var(--accent-2)}
+
+    /* Details side */
+    .details{display:flex;flex-direction:column}
+    .details .header{padding:16px;border-bottom:1px solid rgba(255,255,255,.06)}
+    .details .header h2{margin:0;font-size:1rem}
+    .pad{padding:16px}
+    .input, textarea{width:100%;background:transparent;border:1px solid rgba(255,255,255,.14);border-radius:12px;color:var(--text);padding:10px 12px}
+    textarea{min-height:120px;resize:vertical}
+    .muted{color:var(--muted)}
+    .row{display:flex;gap:10px;align-items:center}
+    .actions{display:flex;gap:10px;margin-top:10px}
+    .btn.primary{background:var(--accent);border-color:var(--accent);color:white}
+    .btn.danger{background:var(--danger);border-color:var(--danger);color:white}
+
+    /* Footer helpers */
+    .helper{padding:12px 16px;color:var(--muted);font-size:.9rem;border-top:1px dashed rgba(255,255,255,.08)}
+    kbd{font: 600 12px/1 Menlo,Consolas,monospace;padding:2px 6px;border:1px solid rgba(0,0,0,.4);border-bottom-width:2px;border-radius:6px;background:rgba(255,255,255,.08)}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="wrap">
+      <section class="panel" aria-label="Calendar" id="calendar-panel">
+        <div class="toolbar" role="toolbar" aria-label="Calendar controls">
+          <div class="row">
+            <button class="btn btn--icon" id="prevBtn" aria-label="Previous month" title="Previous month">&#x276E;</button>
+            <button class="btn btn--icon" id="nextBtn" aria-label="Next month" title="Next month">&#x276F;</button>
+            <button class="btn" id="todayBtn" title="Jump to today">Today</button>
+          </div>
+          <div class="toolbar-title" aria-live="polite" aria-atomic="true">
+            <span class="month-label" id="monthLabel">Month YYYY</span>
+          </div>
+        </div>
+
+        <div class="calendar">
+          <div class="dow" aria-hidden="true">
+            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+          </div>
+          <div class="grid" id="grid" role="grid" aria-readonly="true"></div>
+        </div>
+
+        <div class="helper">
+          Tip: Use <kbd>←</kbd><kbd>→</kbd> to move days, <kbd>PgUp</kbd>/<kbd>PgDn</kbd> to change months, and <kbd>T</kbd> to jump to today.
+        </div>
+      </section>
+
+      <aside class="panel details" aria-label="Selected date details">
+        <div class="header">
+          <h2 id="selectedHeading">No date selected</h2>
+          <p class="muted" id="selectedSub">Pick a day to add a note.</p>
+        </div>
+        <div class="pad">
+          <label class="muted" for="note">Note for this day</label>
+          <textarea id="note" placeholder="e.g., Team meeting at 3pm"></textarea>
+          <div class="actions">
+            <button class="btn primary" id="saveNote">Save note</button>
+            <button class="btn" id="clearNote">Clear</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const grid = document.getElementById('grid');
+      const monthLabel = document.getElementById('monthLabel');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const todayBtn = document.getElementById('todayBtn');
+
+      const selectedHeading = document.getElementById('selectedHeading');
+      const selectedSub = document.getElementById('selectedSub');
+      const noteEl = document.getElementById('note');
+      const saveBtn = document.getElementById('saveNote');
+      const clearBtn = document.getElementById('clearNote');
+
+      const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      const WEEKDAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+      let view = today();
+      let selected = null; // JS Date (local)
+
+      const STORAGE_KEY = 'calendarNotes.v1';
+      let notes = loadNotes();
+
+      function today(){
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      }
+
+      function pad(n){ return n.toString().padStart(2,'0'); }
+      function key(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+      function sameDay(a,b){ return a && b && a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+
+      function loadNotes(){
+        try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }catch(e){ return {}; }
+      }
+      function saveNotes(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)); }
+
+      function setMonthLabel(date){
+        monthLabel.textContent = `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+      }
+
+      function startOfGrid(date){
+        // First day to render: Sunday on/preceding the 1st of the month
+        const first = new Date(date.getFullYear(), date.getMonth(), 1);
+        const offset = first.getDay(); // 0..6, 0=Sun
+        return new Date(first.getFullYear(), first.getMonth(), 1 - offset);
+      }
+
+      function build(){
+        grid.innerHTML = '';
+        setMonthLabel(view);
+        const start = startOfGrid(view);
+        const todayDate = today();
+
+        // Build 6 weeks (42 cells)
+        let focusTarget = null;
+        for(let i=0;i<42;i++){
+          const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+          const inMonth = d.getMonth() === view.getMonth();
+          const isToday = sameDay(d, todayDate);
+          const isSelected = selected && sameDay(d, selected);
+          const hasNote = !!notes[key(d)];
+
+          const btn = document.createElement('button');
+          btn.className = 'day' + (inMonth?'' : ' other') + (isToday? ' today':'') + (isSelected? ' selected':'') + (hasNote? ' has-note':'');
+          btn.setAttribute('role','gridcell');
+          btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          btn.setAttribute('data-date', d.toISOString());
+          btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+          btn.setAttribute('aria-label', `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` + (hasNote? '. Has note':'') );
+
+          const num = document.createElement('div');
+          num.className = 'day-number';
+          num.textContent = d.getDate();
+          btn.appendChild(num);
+
+          btn.addEventListener('click', ()=>selectDate(d, true));
+          btn.addEventListener('keydown', onDayKey);
+
+          grid.appendChild(btn);
+          if(isSelected) focusTarget = btn;
+        }
+        // If nothing selected, set focus on first in-month day
+        if(!document.querySelector('.day[tabindex="0"]')){
+          const firstInMonth = Array.from(document.querySelectorAll('.day')).find(el=>!el.classList.contains('other'));
+          if(firstInMonth) firstInMonth.setAttribute('tabindex','0');
+        }
+        if(focusTarget) focusTarget.focus();
+      }
+
+      function selectDate(d, focusNote){
+        selected = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        // If navigating from other month, move view
+        if(selected.getMonth() !== view.getMonth() || selected.getFullYear() !== view.getFullYear()){
+          view = new Date(selected.getFullYear(), selected.getMonth(), 1);
+        }
+        selectedHeading.textContent = `${WEEKDAYS[selected.getDay()]}, ${MONTHS[selected.getMonth()]} ${selected.getDate()}, ${selected.getFullYear()}`;
+        selectedSub.textContent = 'Add an optional note for this day.';
+        noteEl.value = notes[key(selected)] || '';
+        build();
+        // Update focusable cell
+        const current = [...grid.children].find(el => new Date(el.getAttribute('data-date')).toDateString() === selected.toDateString());
+        if(current){ current.setAttribute('tabindex','0'); current.focus(); }
+        if(focusNote){ noteEl.focus(); noteEl.selectionStart = noteEl.selectionEnd = noteEl.value.length; }
+      }
+
+      function changeMonth(delta){
+        view = new Date(view.getFullYear(), view.getMonth() + delta, 1);
+        build();
+      }
+
+      function onDayKey(e){
+        const code = e.key;
+        if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Enter',' '].includes(code) || code.toLowerCase()==='t'){
+          e.preventDefault();
+        }
+        const current = new Date(this.getAttribute('data-date'));
+        switch(code){
+          case 'ArrowLeft': move(current, -1); break;
+          case 'ArrowRight': move(current, +1); break;
+          case 'ArrowUp': move(current, -7); break;
+          case 'ArrowDown': move(current, +7); break;
+          case 'Home': selectDate(new Date(view.getFullYear(), view.getMonth(), 1)); break;
+          case 'End': selectDate(new Date(view.getFullYear(), view.getMonth()+1, 0)); break;
+          case 'PageUp': changeMonth(-1); break;
+          case 'PageDown': changeMonth(+1); break;
+          case 'Enter': case ' ': selectDate(current, true); break;
+          default:
+            if(code.toLowerCase()==='t'){ selectDate(today(), true); }
+        }
+      }
+
+      function move(from, days){
+        const next = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
+        selectDate(next);
+      }
+
+      // Note actions
+      saveBtn.addEventListener('click', ()=>{
+        if(!selected){ alert('Pick a date first.'); return; }
+        const k = key(selected);
+        const val = noteEl.value.trim();
+        if(val){ notes[k] = val; }
+        else{ delete notes[k]; }
+        saveNotes();
+        build();
+      });
+
+      clearBtn.addEventListener('click', ()=>{
+        if(!selected){ return; }
+        noteEl.value = '';
+      });
+
+      // Toolbar actions
+      prevBtn.addEventListener('click', ()=>changeMonth(-1));
+      nextBtn.addEventListener('click', ()=>changeMonth(+1));
+      todayBtn.addEventListener('click', ()=> selectDate(today(), true));
+
+      // Initial render
+      build();
+      // Preselect today
+      selectDate(today());
+    })();
+  </script>
+</body>
+</html>
